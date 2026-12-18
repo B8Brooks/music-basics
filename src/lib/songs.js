@@ -2,7 +2,7 @@
 // compositions (published pre-1930 or traditional), transcribed as note
 // data and synthesized live — no recordings are used anywhere.
 
-import { noteToMidi } from "./engine";
+import { noteToMidi } from "./engine.js";
 
 const n = noteToMidi;
 
@@ -144,7 +144,7 @@ export const JINGLE_BELLS = song(
   {
     title: "Jingle Bells",
     emoji: "🔔",
-    fact: "Written in 1857 — and in 1965 it became the first song performed in space, on a smuggled harmonica.",
+    fact: "Written in 1857. In December 1965, Gemini 6 astronauts played it on a smuggled harmonica — the first song performed in space.",
     bpm: 120,
     beatsPerBar: 4,
     beats: 32,
@@ -226,7 +226,7 @@ export const MARY_LAMB = song(
   {
     title: "Mary Had a Little Lamb",
     emoji: "🐑",
-    fact: "The first words ever recorded — Thomas Edison recited it into his brand-new phonograph in 1877.",
+    fact: "In 1877 Thomas Edison recited it to test his new phonograph — the first recording that could be played back. (A French inventor had captured sound in 1860, but had no way to replay it.)",
     bpm: 104,
     beatsPerBar: 4,
     beats: 32,
@@ -410,17 +410,56 @@ export function backingEvents(song, { offset = 0 } = {}) {
 
 // Full arrangement for the Tune Library: one count-in bar of clicks,
 // then melody + chords + auto-backing. Pickup notes (negative beats)
-// land inside the count-in bar.
+// land inside the count-in bar. Count-in clicks are flagged `once` so
+// loop passes after the first skip them; when looping, pass the returned
+// `loopStart` so pickups replay at the end of each pass.
 export function libraryEvents(songData) {
   const bpb = songData.beatsPerBar;
   const events = [];
   for (let b = 0; b < bpb; b++) {
-    events.push({ beat: b, type: "hat", gain: b === 0 ? 0.28 : 0.18, track: "drums" });
+    events.push({
+      beat: b,
+      type: "hat",
+      gain: b === 0 ? 0.28 : 0.18,
+      track: "drums",
+      once: true,
+    });
   }
   events.push(...melodyEvents(songData, { offset: bpb, track: "melody" }));
   events.push(...chordEvents(songData, { offset: bpb, track: "chords" }));
   events.push(...backingEvents(songData, { offset: bpb }));
-  return { events, beats: bpb + songData.beats, bpm: songData.bpm };
+  return {
+    events,
+    beats: bpb + songData.beats,
+    loopStart: bpb,
+    bpm: songData.bpm,
+  };
+}
+
+// Clip an event list to end at `endBeat`: drop later events, shorten
+// durations that cross the boundary.
+export function clipEvents(events, endBeat) {
+  return events
+    .filter((ev) => ev.beat < endBeat)
+    .map((ev) =>
+      ev.dur && ev.beat + ev.dur > endBeat
+        ? { ...ev, dur: endBeat - ev.beat }
+        : ev
+    );
+}
+
+// A short practice loop: count-in + the first `bars` bars of the song.
+// Play with loop: true and the returned loopStart.
+export function practiceLoop(songData, bars = 2) {
+  const full = libraryEvents(songData);
+  const bpb = songData.beatsPerBar;
+  const endBeat = bpb + bars * bpb;
+  return {
+    events: clipEvents(full.events, endBeat),
+    beats: endBeat,
+    loopStart: bpb,
+    bpm: songData.bpm,
+  };
 }
 
 /* ---------- Drum grooves (Beat lab / Tap game / Quiz) ---------- */
@@ -499,7 +538,7 @@ export const RHYTHM_PATTERNS = [
   {
     id: "shuffle",
     label: "🐎 The Shuffle",
-    desc: "every beat splits long-short, like a horse's easy trot — that's “swing”",
+    desc: "each beat is split in three and the middle part is skipped, giving long-short, long-short — the lopsided trot called “swing”",
     hits: [0, 2 / 3, 1, 1 + 2 / 3, 2, 2 + 2 / 3, 3, 3 + 2 / 3,
            4, 4 + 2 / 3, 5, 5 + 2 / 3, 6, 6 + 2 / 3, 7, 7 + 2 / 3],
     bpm: 84,

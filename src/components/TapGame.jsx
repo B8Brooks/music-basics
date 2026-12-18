@@ -125,6 +125,7 @@ export default function TapGame() {
         {playing ? "TAP" : "▶ start the drums first"}
       </button>
 
+      <div aria-live="polite">
       {lastHit && (
         <div className={`tap-feedback ${lastHit.cls}`}>
           {lastHit.label}{" "}
@@ -148,10 +149,17 @@ export default function TapGame() {
           </span>
         </div>
       )}
+      </div>
 
       <p className="demo-hint">
         Tip: don&apos;t watch the circles — close your eyes and <em>feel</em> the
         pulse. Start at 🐢 80 BPM and work up.
+      </p>
+      <p className="demo-hint">
+        ⚠️ <strong>Using Bluetooth headphones or speakers?</strong> Wireless
+        audio adds a delay, so your taps may score as “late” even when
+        you&apos;re on the beat. Wired headphones or the device&apos;s own speaker
+        give accurate timing.
       </p>
     </section>
   );

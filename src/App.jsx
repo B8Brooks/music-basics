@@ -1,17 +1,18 @@
 import { useEffect, useState } from "react";
 import { initAudioUnlock } from "./lib/engine";
-import BeatLab from "./components/BeatLab";
+import StartHere from "./components/StartHere";
+import Keyboard from "./components/Keyboard";
 import TuneLibrary from "./components/TuneLibrary";
-import RhythmLab from "./components/RhythmLab";
-import MelodyLab from "./components/MelodyLab";
-import HarmonyLab from "./components/HarmonyLab";
+import ListeningRoom from "./components/ListeningRoom";
 import SongBuilder from "./components/SongBuilder";
 import TapGame from "./components/TapGame";
 import Quiz from "./components/Quiz";
 
 const TABS = [
-  { id: "basics", label: "🎓 Basics" },
+  { id: "start", label: "🚀 Start Here" },
+  { id: "keys", label: "🎹 Keyboard" },
   { id: "tunes", label: "🎼 Tune Library" },
+  { id: "listen", label: "🎧 Listening Room" },
   { id: "builder", label: "🎛️ Song Builder" },
   { id: "tap", label: "🥁 Tap the Beat" },
   { id: "quiz", label: "🧠 Quiz" },
@@ -21,7 +22,7 @@ const IS_IOS =
   typeof navigator !== "undefined" && /iPad|iPhone|iPod/.test(navigator.userAgent);
 
 export default function App() {
-  const [tab, setTab] = useState("basics");
+  const [tab, setTab] = useState("start");
   const [showIosHint, setShowIosHint] = useState(IS_IOS);
 
   // Unlock mobile audio on the first tap anywhere (iOS/Android autoplay
@@ -30,12 +31,17 @@ export default function App() {
     initAudioUnlock();
   }, []);
 
+  const navigate = (id) => {
+    setTab(id);
+    window.scrollTo({ top: 0 });
+  };
+
   return (
     <>
       <header className="navbar">
         <div className="navbar-inner">
           <div className="navbar-title">
-            <span className="navbar-emoji">🎵</span>
+            <span className="navbar-emoji" aria-hidden="true">🎵</span>
             <span>Music Basics</span>
           </div>
         </div>
@@ -66,11 +72,12 @@ export default function App() {
           </div>
         )}
 
-        <nav className="music-tabs">
+        <nav className="music-tabs" aria-label="Activities">
           {TABS.map((t) => (
             <button
               key={t.id}
               className={`pill-tab ${tab === t.id ? "active" : ""}`}
+              aria-pressed={tab === t.id}
               onClick={() => setTab(t.id)}
             >
               {t.label}
@@ -78,21 +85,10 @@ export default function App() {
           ))}
         </nav>
 
-        {tab === "basics" && (
-          <>
-            <BeatLab />
-            <RhythmLab />
-            <MelodyLab />
-            <HarmonyLab />
-            <p className="music-next-step">
-              Got the basics? Try the <strong>🎼 Tune Library</strong> — famous
-              songs you already know, with a full band you can pull apart —
-              or the <strong>🎛️ Song Builder</strong> to hear how a pop
-              arrangement is stacked.
-            </p>
-          </>
-        )}
+        {tab === "start" && <StartHere onNavigate={navigate} />}
+        {tab === "keys" && <Keyboard />}
         {tab === "tunes" && <TuneLibrary />}
+        {tab === "listen" && <ListeningRoom />}
         {tab === "builder" && <SongBuilder />}
         {tab === "tap" && <TapGame />}
         {tab === "quiz" && <Quiz />}

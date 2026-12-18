@@ -76,7 +76,7 @@ export default function RhythmLab() {
     >
       <p>
         People mix up <strong>beat</strong> and <strong>rhythm</strong>. The
-        beat is the steady pulse underneath — it never changes. The{" "}
+        beat is the steady pulse underneath — in these demos it stays the same. The{" "}
         <strong>rhythm</strong> is the pattern of longer and shorter sounds
         played <em>on top of</em> that pulse. Clapping along to the words of a
         song? That&apos;s rhythm. Tapping your foot? That&apos;s the beat.
@@ -121,6 +121,7 @@ export default function RhythmLab() {
         </button>
         <button
           className={`btn ${rhythmOn ? "btn-secondary" : "btn-ghost"}`}
+          aria-pressed={rhythmOn}
           onClick={toggleRhythm}
         >
           {rhythmOn ? "👏 Rhythm: ON" : "👏 Add the rhythm on top"}
@@ -128,7 +129,7 @@ export default function RhythmLab() {
       </div>
       <p className="demo-hint">
         Start the beat, then flip the rhythm on and off while it plays. The
-        low pulse never changes — only the clap pattern comes and goes. Then
+        low pulse stays steady — only the clap pattern comes and goes. Then
         switch patterns and hear how each one has its own feel.
       </p>
     </ConceptCard>
