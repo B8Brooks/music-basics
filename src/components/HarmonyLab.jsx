@@ -167,12 +167,13 @@ export default function HarmonyLab() {
         different chords and it can feel happy, sad, or tense.
       </p>
       <p>
-        Quick rule of thumb: <strong>melody = one note after another</strong>,{" "}
+        A handy rule of thumb (not a law — plenty of great music bends it): <strong>melody = one note after another</strong>,{" "}
         <strong>harmony = notes stacked on top of each other</strong>.
       </p>
       <p>
-        Chords come in flavors. <strong>Major</strong> chords sound bright and
-        happy; <strong>minor</strong> chords sound sad or mysterious — and the
+        Chords come in flavors. <strong>Major</strong> chords tend to
+        sound bright; <strong>minor</strong> chords tend to sound darker or
+        more mysterious (a common impression, not a rule) — and the
         only difference is <em>one note moved a tiny step</em>. Chords with a{" "}
         <strong>7</strong> add an extra note that feels tense, like it&apos;s
         leaning forward, begging to move to the next chord. Songwriters mix
@@ -219,7 +220,7 @@ export default function HarmonyLab() {
         ))}
       </div>
       <p className="demo-hint">
-        Names ending in <strong>m</strong> are minor (the sadder ones). The{" "}
+        Names ending in <strong>m</strong> are minor (usually the darker-sounding ones). The{" "}
         <strong>7</strong> is the tense one — play G7 and then C right after,
         and feel the &quot;aahh&quot; of arriving home.
       </p>

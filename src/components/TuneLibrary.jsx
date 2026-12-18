@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Player } from "../lib/engine";
-import { SONG_LIBRARY, libraryEvents } from "../lib/songs";
+import { SONG_LIBRARY, libraryEvents, practiceLoop } from "../lib/songs";
+import LayerMixer from "./LayerMixer";
 
 const LAYERS = [
   { id: "melody", emoji: "🎤", name: "Melody", role: "The tune — the part you'd sing" },
@@ -9,22 +10,28 @@ const LAYERS = [
   { id: "drums", emoji: "🥁", name: "Drums", role: "The beat (plus the count-in clicks)" },
 ];
 
+const MODES = [
+  { id: "once", label: "▶ Once through" },
+  { id: "loop", label: "🔁 Loop the song" },
+  { id: "practice", label: "🎯 2-bar practice loop" },
+];
+
 export default function TuneLibrary() {
   const playerRef = useRef(null);
   const [songIdx, setSongIdx] = useState(0);
+  const [mode, setMode] = useState("once");
   const [playing, setPlaying] = useState(false);
   const [beat, setBeat] = useState(-1);
   const [activeNote, setActiveNote] = useState(-1);
-  const [layers, setLayers] = useState({
-    melody: true,
-    chords: true,
-    bass: true,
-    drums: true,
-  });
 
   const songData = SONG_LIBRARY[songIdx];
   const bpb = songData.beatsPerBar;
-  const arrangement = useMemo(() => libraryEvents(songData), [songData]);
+  const [bpm, setBpm] = useState(songData.bpm);
+
+  const arrangement = useMemo(
+    () => (mode === "practice" ? practiceLoop(songData, 2) : libraryEvents(songData)),
+    [songData, mode]
+  );
   const minMidi = useMemo(
     () => Math.min(...songData.notes.map((note) => note.midi)),
     [songData]
@@ -40,17 +47,12 @@ export default function TuneLibrary() {
     return () => playerRef.current.stop();
   }, []);
 
-  const toggle = () => {
-    if (playing) {
-      playerRef.current.stop();
-      return;
-    }
-    for (const layer of LAYERS) {
-      playerRef.current.setTrackOn(layer.id, layers[layer.id]);
-    }
-    playerRef.current.play(arrangement.events, {
-      bpm: arrangement.bpm,
-      beats: arrangement.beats,
+  const start = (tempo, arr) => {
+    playerRef.current.play(arr.events, {
+      bpm: tempo,
+      beats: arr.beats,
+      loop: mode !== "once",
+      loopStart: arr.loopStart,
       onBeat: (b) => setBeat(b),
       onEvent: (ev) => setActiveNote(ev.id),
       onEnd: () => {
@@ -61,17 +63,27 @@ export default function TuneLibrary() {
     setPlaying(true);
   };
 
+  const toggle = () => {
+    if (playing) playerRef.current.stop();
+    else start(bpm, arrangement);
+  };
+
+  // Restart with new tempo/mode shortly after a change while playing.
+  useEffect(() => {
+    if (!playing) return;
+    const t = setTimeout(() => {
+      if (playerRef.current.isPlaying()) start(bpm, arrangement);
+    }, 250);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [bpm, mode]);
+
   const pickSong = (idx) => {
     playerRef.current.stop();
     setSongIdx(idx);
+    setBpm(SONG_LIBRARY[idx].bpm);
     setBeat(-1);
     setActiveNote(-1);
-  };
-
-  const toggleLayer = (id) => {
-    const next = { ...layers, [id]: !layers[id] };
-    setLayers(next);
-    playerRef.current.setTrackOn(id, next[id]);
   };
 
   const countingIn = playing && beat >= 0 && beat < bpb;
@@ -80,7 +92,7 @@ export default function TuneLibrary() {
   return (
     <section className="concept-card">
       <header className="concept-card-header">
-        <span className="concept-card-emoji">🎼</span>
+        <span className="concept-card-emoji" aria-hidden="true">🎼</span>
         <div>
           <h2>Tune Library</h2>
           <p className="concept-card-tagline">
@@ -92,8 +104,8 @@ export default function TuneLibrary() {
       <p>
         Pick a song you already know. You&apos;ll hear one bar of clicks (the{" "}
         <strong>count-in</strong> — how real bands start together), then the
-        band comes in. Mute and unmute the layers <strong>while it plays</strong>{" "}
-        to pick apart music you&apos;ve known your whole life.
+        band comes in. Use the mixer <strong>while it plays</strong> to pick
+        apart music you&apos;ve known your whole life.
       </p>
 
       <div className="song-picker">
@@ -101,6 +113,7 @@ export default function TuneLibrary() {
           <button
             key={s.title}
             className={`pill-tab ${i === songIdx ? "active" : ""}`}
+            aria-pressed={i === songIdx}
             onClick={() => pickSong(i)}
           >
             {s.emoji} {s.title}
@@ -111,13 +124,26 @@ export default function TuneLibrary() {
       <p className="song-fact">
         {songData.emoji} <em>{songData.fact}</em>{" "}
         <span className="song-meter">
-          ({bpb === 3 ? "a waltz — count 1-2-3" : "count 1-2-3-4"}, {songData.bpm} BPM)
+          ({bpb === 3 ? "a waltz — count 1-2-3" : "count 1-2-3-4"})
         </span>
       </p>
 
+      <div className="mode-row" role="group" aria-label="Play mode">
+        {MODES.map((m) => (
+          <button
+            key={m.id}
+            className={`pill-tab ${mode === m.id ? "active" : ""}`}
+            aria-pressed={mode === m.id}
+            onClick={() => setMode(m.id)}
+          >
+            {m.label}
+          </button>
+        ))}
+      </div>
+
       <div className="builder-transport">
         <button className={`btn btn-large ${playing ? "btn-ghost" : "btn-primary"}`} onClick={toggle}>
-          {playing ? "⏹ Stop" : "▶ Play the song"}
+          {playing ? "⏹ Stop" : "▶ Play"}
         </button>
         <div className="beat-dots beat-dots-small" aria-hidden="true">
           {Array.from({ length: bpb }, (_, b) => (
@@ -134,6 +160,25 @@ export default function TuneLibrary() {
       </div>
       {countingIn && <p className="count-in-label">🥢 count-in…</p>}
 
+      <label className="tempo-slider">
+        <span>
+          Tempo: <strong>{bpm} BPM</strong>{" "}
+          {bpm !== songData.bpm && (
+            <button className="tempo-reset" onClick={() => setBpm(songData.bpm)}>
+              reset to {songData.bpm}
+            </button>
+          )}
+        </span>
+        <input
+          type="range"
+          min="60"
+          max="160"
+          value={bpm}
+          onChange={(e) => setBpm(Number(e.target.value))}
+          aria-label="Tempo in beats per minute"
+        />
+      </label>
+
       <div className="note-bubbles">
         {songData.notes.map((note) => (
           <div
@@ -146,30 +191,12 @@ export default function TuneLibrary() {
         ))}
       </div>
 
-      <div className="layer-list">
-        {LAYERS.map((layer) => (
-          <button
-            key={layer.id}
-            className={`layer-row ${layers[layer.id] ? "layer-row-on" : "layer-row-off"}`}
-            onClick={() => toggleLayer(layer.id)}
-            aria-pressed={layers[layer.id]}
-          >
-            <span className="layer-emoji">{layer.emoji}</span>
-            <span className="layer-info">
-              <span className="layer-name">{layer.name}</span>
-              <span className="layer-role">{layer.role}</span>
-            </span>
-            <span className={`layer-switch ${layers[layer.id] ? "on" : ""}`}>
-              {layers[layer.id] ? "ON" : "OFF"}
-            </span>
-          </button>
-        ))}
-      </div>
+      <LayerMixer layers={LAYERS} playerRef={playerRef} />
 
       <p className="demo-hint">
-        Try this: play <strong>Happy Birthday with the melody OFF</strong> and
-        sing it yourself over the backing band. Then try naming each layer you
-        hear in songs on the radio.
+        Try this: <strong>2-bar practice loop</strong> at a slow tempo, drums
+        solo&apos;d, and count along. Then un-solo, mute the melody, and sing it
+        yourself over the band.
       </p>
     </section>
   );

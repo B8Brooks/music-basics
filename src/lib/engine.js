@@ -89,6 +89,19 @@ function unlockAudio() {
   }
 }
 
+// Play a single note immediately (used by the on-screen keyboard).
+export function previewNote(midi, dur = 0.6, gain = 0.25) {
+  const ac = getAudioContext();
+  if (!ac) return;
+  const go = () => {
+    if (ac.state === "running") {
+      playLead(ac, ac.destination, midi, ac.currentTime + 0.02, dur, gain);
+    }
+  };
+  if (ac.state === "running") go();
+  else ac.resume().then(go, go);
+}
+
 export function initAudioUnlock() {
   if (unlockInstalled || typeof window === "undefined") return;
   unlockInstalled = true;
@@ -279,6 +292,8 @@ export class Player {
     this.master = null;
     this.tracks = {};
     this.mutedTracks = new Set();
+    this.soloTracks = new Set();
+    this.trackVolumes = {};
     this.onstop = null;
     this.startAt = 0;
     this.spb = 0.5;
@@ -288,29 +303,67 @@ export class Player {
     return this.playing;
   }
 
+  // Mixer model: per-track volume, mute, and solo. Solo overrides mutes
+  // while active; releasing it restores them, because mute state is kept
+  // separately. Mixer state persists across play() calls.
+  effectiveGain(track) {
+    const v = this.trackVolumes[track] ?? 1;
+    if (this.soloTracks.size > 0) return this.soloTracks.has(track) ? v : 0;
+    return this.mutedTracks.has(track) ? 0 : v;
+  }
+
+  applyTrackGains() {
+    const ac = getAudioContext();
+    if (!ac) return;
+    for (const [key, node] of Object.entries(this.tracks)) {
+      node.gain.setTargetAtTime(this.effectiveGain(key), ac.currentTime, 0.02);
+    }
+  }
+
   getTrackNode(ac, track) {
     const key = track || "main";
     if (!this.tracks[key]) {
       const g = ac.createGain();
-      g.gain.value = this.mutedTracks.has(key) ? 0 : 1;
+      g.gain.value = this.effectiveGain(key);
       g.connect(this.master);
       this.tracks[key] = g;
     }
     return this.tracks[key];
   }
 
-  // Mute/unmute a layer. Works live while playing and persists across plays.
-  setTrackOn(track, on) {
-    if (on) this.mutedTracks.delete(track);
-    else this.mutedTracks.add(track);
-    const node = this.tracks[track];
-    if (node) {
-      const ac = getAudioContext();
-      node.gain.setTargetAtTime(on ? 1 : 0, ac.currentTime, 0.02);
-    }
+  setTrackVolume(track, volume) {
+    this.trackVolumes[track] = Math.max(0, Math.min(1, volume));
+    this.applyTrackGains();
   }
 
-  play(events, { bpm = 100, loop = false, beats, onBeat, onEvent, onEnd } = {}) {
+  setTrackMuted(track, muted) {
+    if (muted) this.mutedTracks.add(track);
+    else this.mutedTracks.delete(track);
+    this.applyTrackGains();
+  }
+
+  setTrackSolo(track, solo) {
+    if (solo) this.soloTracks.add(track);
+    else this.soloTracks.delete(track);
+    this.applyTrackGains();
+  }
+
+  // Alias used by the lesson demos.
+  setTrackOn(track, on) {
+    this.setTrackMuted(track, !on);
+  }
+
+  /*
+  Looping with pickups: `loopStart` (in beats) marks where the loop region
+  begins, usually right after the count-in bar. Later passes advance by
+  (totalBeats - loopStart), so events before loopStart (pickup notes) land
+  in the final bar of the previous pass, which is where a pickup belongs.
+  Events flagged `once: true` (count-in clicks) play on the first pass only.
+  */
+  play(
+    events,
+    { bpm = 100, loop = false, loopStart = 0, beats, onBeat, onEvent, onEnd } = {}
+  ) {
     this.stop(true);
     const ac = getAudioContext();
     if (!ac) return null;
@@ -330,9 +383,10 @@ export class Player {
       Math.ceil(
         Math.max(...events.map((e) => e.beat + (e.dur || 0)), 1)
       );
-    const scheduleIteration = (iterStart) => {
+    const scheduleIteration = (iterStart, first = true) => {
       if (!this.playing) return;
       for (const ev of events) {
+        if (!first && ev.once) continue;
         const t = iterStart + ev.beat * spb;
         const dest = this.getTrackNode(ac, ev.track);
         const dur = (ev.dur || 0.5) * spb;
@@ -363,14 +417,15 @@ export class Player {
         }
       }
       if (onBeat) {
-        for (let b = 0; b < totalBeats; b++) {
+        for (let b = first ? 0 : loopStart; b < totalBeats; b++) {
           this.visualAt(ac, iterStart + b * spb, () => onBeat(b));
         }
       }
       const endT = iterStart + totalBeats * spb;
       if (loop) {
-        // Re-schedule the next pass slightly before this one ends.
-        this.visualAt(ac, endT - 0.2, () => scheduleIteration(endT));
+        // The next pass overlaps this one by `loopStart` beats.
+        const nextStart = iterStart + (totalBeats - loopStart) * spb;
+        this.visualAt(ac, nextStart - 0.25, () => scheduleIteration(nextStart, false));
       } else {
         this.visualAt(ac, endT, () => {
           this.playing = false;

@@ -99,22 +99,23 @@ function howManyQuestion() {
   };
 }
 
-function happySadQuestion() {
+function majorMinorQuestion() {
   const isMajor = Math.random() < 0.5;
   const root = n(pick(["C4", "D4", "E4", "F4", "G4"]));
-  // Major third = 4 half steps; minor third = 3. That one note is the mood.
+  // Major third = 4 half steps; minor third = 3. Plain root-position
+  // triads only, so the answer is never ambiguous.
   const triad = [root, root + (isMajor ? 4 : 3), root + 7];
   const events = [
     { beat: 0, type: "chord", midis: triad, dur: 2, gain: 0.12 },
     { beat: 2, type: "chord", midis: triad, dur: 2.5, gain: 0.12 },
   ];
   return {
-    prompt: "Listen to this chord 🎧 — does it sound HAPPY or SAD?",
-    options: ["Happy / bright (major)", "Sad / moody (minor)"],
+    prompt: "Listen to this chord 🎧 — is it MAJOR (usually heard as brighter) or MINOR (usually heard as darker)?",
+    options: ["Major — brighter", "Minor — darker"],
     answer: isMajor ? 0 : 1,
     explain: isMajor
-      ? "That was a MAJOR chord — the bright, sunny one."
-      : "That was a MINOR chord — the middle note sits a tiny step lower, and that one note makes it moody.",
+      ? "That was a MAJOR chord. Many listeners hear major as bright or happy — a common association, not a rule: plenty of sad songs are in major keys."
+      : "That was a MINOR chord — its middle note sits one half step lower than in major. Many listeners hear minor as darker or sadder, though lots of upbeat dance music is minor too.",
     play: (player, onDone) => player.play(events, { bpm: 90, beats: 5, onEnd: onDone }),
   };
 }
@@ -162,22 +163,60 @@ function upOrDownQuestion() {
   };
 }
 
-const BUILDERS = [
-  melodyOrChordQuestion,
-  snareQuestion,
-  fasterQuestion,
-  howManyQuestion,
-  happySadQuestion,
-  steadyOrSyncopatedQuestion,
-  upOrDownQuestion,
+const TOPICS = [
+  {
+    id: "beat",
+    label: "🥁 Beat & Rhythm",
+    desc: "Find the snare, compare tempos, steady or syncopated.",
+    builders: [snareQuestion, fasterQuestion, steadyOrSyncopatedQuestion],
+  },
+  {
+    id: "melody",
+    label: "🎵 Melody & Harmony",
+    desc: "One note or many? Up or down? Major or minor?",
+    builders: [melodyOrChordQuestion, howManyQuestion, upOrDownQuestion, majorMinorQuestion],
+  },
+  {
+    id: "mixed",
+    label: "🎲 Mixed",
+    desc: "A bit of everything.",
+    builders: [
+      melodyOrChordQuestion,
+      snareQuestion,
+      fasterQuestion,
+      howManyQuestion,
+      majorMinorQuestion,
+      steadyOrSyncopatedQuestion,
+      upOrDownQuestion,
+    ],
+  },
 ];
+
+const ROUND_LENGTH = 5;
+
+function ratingFor(right) {
+  if (right === 5) return "🏆 Perfect round!";
+  if (right === 4) return "🌟 Great ears!";
+  if (right === 3) return "👍 Solid — keep listening!";
+  return "💪 Good practice — replay the clips as often as you like.";
+}
+
+// Pick a builder, avoiding the same question type twice in a row.
+function nextBuilder(builders, last) {
+  const choices = builders.length > 1 ? builders.filter((b) => b !== last) : builders;
+  return pick(choices);
+}
 
 export default function Quiz() {
   const playerRef = useRef(null);
+  const lastBuilderRef = useRef(null);
+  const [topic, setTopic] = useState(null);
+  const [qNum, setQNum] = useState(0);
   const [question, setQuestion] = useState(null);
   const [isPlaying, setIsPlaying] = useState(false);
   const [picked, setPicked] = useState(null);
-  const [score, setScore] = useState({ right: 0, total: 0 });
+  const [right, setRight] = useState(0);
+  const [roundDone, setRoundDone] = useState(false);
 
   useEffect(() => {
     playerRef.current = new Player();
@@ -185,10 +224,41 @@ export default function Quiz() {
     return () => playerRef.current.stop();
   }, []);
 
+  const drawQuestion = (t) => {
+    const builder = nextBuilder(t.builders, lastBuilderRef.current);
+    lastBuilderRef.current = builder;
+    setQuestion(builder());
+  };
+
+  const startRound = (t) => {
+    playerRef.current.stop();
+    lastBuilderRef.current = null;
+    setTopic(t);
+    setRight(0);
+    setQNum(1);
+    setPicked(null);
+    setRoundDone(false);
+    drawQuestion(t);
+  };
+
   const nextQuestion = () => {
     playerRef.current.stop();
+    if (qNum >= ROUND_LENGTH) {
+      setRoundDone(true);
+      setQuestion(null);
+      return;
+    }
     setPicked(null);
-    setQuestion(() => pick(BUILDERS)());
+    setQNum(qNum + 1);
+    drawQuestion(topic);
+  };
+
+  const backToTopics = () => {
+    playerRef.current.stop();
+    setTopic(null);
+    setQuestion(null);
+    setRoundDone(false);
+    setQNum(0);
   };
 
   const playClip = () => {
@@ -200,44 +270,49 @@ export default function Quiz() {
   const choose = (idx) => {
     if (picked !== null) return;
     setPicked(idx);
-    setScore((s) => ({
-      right: s.right + (idx === question.answer ? 1 : 0),
-      total: s.total + 1,
-    }));
+    if (idx === question.answer) setRight((r) => r + 1);
   };
 
   return (
     <section className="concept-card">
       <header className="concept-card-header">
-        <span className="concept-card-emoji">🧠</span>
+        <span className="concept-card-emoji" aria-hidden="true">🧠</span>
         <div>
           <h2>Ear Quiz</h2>
           <p className="concept-card-tagline">
-            Test yourself — can you hear the difference?
+            Five questions per round — can you hear the difference?
           </p>
         </div>
       </header>
 
-      {score.total > 0 && (
-        <div className="quiz-score">
-          Score: <strong>{score.right} / {score.total}</strong>
+      {!topic && (
+        <div className="quiz-start">
+          <p>
+            Pick a topic. Each round is {ROUND_LENGTH} listening questions —
+            replay every clip as many times as you like.
+          </p>
+          <div className="quiz-topics">
+            {TOPICS.map((t) => (
+              <button key={t.id} className="demo-tile" onClick={() => startRound(t)}>
+                <span className="demo-tile-label">{t.label}</span>
+                <span className="demo-tile-desc">{t.desc}</span>
+              </button>
+            ))}
+          </div>
         </div>
       )}
 
-      {!question ? (
-        <div className="quiz-start">
-          <p>
-            Random listening questions about everything you just learned:
-            melody vs. chords, happy vs. sad chords, steady vs. syncopated
-            rhythms, melodies going up or down, finding the snare, comparing
-            tempos. Replay each clip as many times as you like.
-          </p>
-          <button className="btn btn-primary btn-large" onClick={nextQuestion}>
-            Start the quiz
-          </button>
-        </div>
-      ) : (
+      {topic && !roundDone && question && (
         <div className="quiz-body">
+          <div className="quiz-round-bar">
+            <span className="quiz-score" aria-live="polite">
+              Question <strong>{qNum} / {ROUND_LENGTH}</strong> · Score{" "}
+              <strong>{right}</strong>
+            </span>
+            <button className="btn btn-ghost quiz-quit" onClick={backToTopics}>
+              ← Topics
+            </button>
+          </div>
           <p className="quiz-prompt">{question.prompt}</p>
           <button className="btn btn-secondary" onClick={playClip} disabled={isPlaying}>
             {isPlaying ? "🔊 Playing…" : "🔊 Play the clip"}
@@ -256,17 +331,36 @@ export default function Quiz() {
               );
             })}
           </div>
-          {picked !== null && (
-            <div className="quiz-result">
-              <p className={picked === question.answer ? "quiz-correct" : "quiz-incorrect"}>
-                {picked === question.answer ? "✅ Correct!" : "❌ Not quite."}
-              </p>
-              <p className="quiz-explain">{question.explain}</p>
-              <button className="btn btn-primary" onClick={nextQuestion}>
-                Next question →
-              </button>
-            </div>
-          )}
+          <div aria-live="polite">
+            {picked !== null && (
+              <div className="quiz-result">
+                <p className={picked === question.answer ? "quiz-correct" : "quiz-incorrect"}>
+                  {picked === question.answer ? "✅ Correct!" : "❌ Not quite."}
+                </p>
+                <p className="quiz-explain">{question.explain}</p>
+                <button className="btn btn-primary" onClick={nextQuestion}>
+                  {qNum >= ROUND_LENGTH ? "Finish round →" : "Next question →"}
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {roundDone && (
+        <div className="quiz-complete" aria-live="polite">
+          <p className="quiz-complete-score">
+            Round complete: <strong>{right} / {ROUND_LENGTH}</strong>
+          </p>
+          <p className="quiz-complete-rating">{ratingFor(right)}</p>
+          <div className="demo-controls">
+            <button className="btn btn-primary" onClick={() => startRound(topic)}>
+              🔁 Another {topic.label} round
+            </button>
+            <button className="btn btn-ghost" onClick={backToTopics}>
+              Change topic
+            </button>
+          </div>
         </div>
       )}
     </section>
